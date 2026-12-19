@@ -1,0 +1,221 @@
+# Board: Raspberry Pi Pico W
+# Definition: definitions/boards/rpipicow/manifest.yaml
+
+esphome:
+  name: smart-alarm-clock
+  friendly_name: Smart Alarm Clock
+
+rp2:
+  board: rpipicow
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [pico_clock_green]
+
+logger:
+
+api:
+  encryption:
+    key: !secret sac_encryption_key
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+i2c:
+  sda: GPIO6
+  scl: GPIO7
+  frequency: 100kHz
+  scan: false
+
+ds3231:
+  id: rtc_hub
+
+time:
+  - platform: ds3231
+    id: rtc_time
+    ds3231_id: rtc_hub
+    update_interval: never
+  - platform: homeassistant
+    on_time_sync:
+      then:
+        - ds3231.write_time:
+            id: rtc_time
+
+# Button actions are configured with the Home Assistant selectors below.
+# Any button snoozes while the alarm is ringing.
+pico_clock_green:
+  id: pico_clock
+  rtc_id: rtc_hub
+
+select:
+  - platform: template
+    name: Set button action
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    # Keep these options in the same order as ButtonAction in pico_clock_green.h.
+    options: &button_actions
+      - Hour format
+      - Alarm toggle
+      - Brightness up
+      - Brightness down
+      - Automatic brightness
+      - Show date
+      - Read last message
+      - Check current weather
+    initial_option: Show date
+    on_value:
+      - lambda: id(pico_clock).set_button_action(0, static_cast<esphome::pico_clock_green::ButtonAction>(i));
+
+  - platform: template
+    name: Up button action
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    options: *button_actions
+    initial_option: Alarm toggle
+    on_value:
+      - lambda: id(pico_clock).set_button_action(1, static_cast<esphome::pico_clock_green::ButtonAction>(i));
+
+  - platform: template
+    name: Down button action
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    options: *button_actions
+    initial_option: Automatic brightness
+    on_value:
+      - lambda: id(pico_clock).set_button_action(2, static_cast<esphome::pico_clock_green::ButtonAction>(i));
+
+  - platform: template
+    name: Temperature Unit
+    optimistic: true
+    restore_value: true
+    options:
+      - °C
+      - °F
+    initial_option: °C
+    on_value:
+      - lambda: id(pico_clock).set_temperature_unit_fahrenheit(x == "°F");
+
+text:
+  - platform: template
+    id: message_text
+    name: Message Text
+    optimistic: true
+    restore_value: true
+    max_length: 140
+    mode: text
+
+switch:
+  - platform: template
+    name: 12-hour format
+    lambda: return id(pico_clock).is_12_hour();
+    turn_on_action:
+      - lambda: id(pico_clock).set_12_hour(true);
+    turn_off_action:
+      - lambda: id(pico_clock).set_12_hour(false);
+
+  - platform: template
+    name: Automatic brightness
+    lambda: return id(pico_clock).auto_brightness_enabled();
+    turn_on_action:
+      - lambda: id(pico_clock).set_auto_brightness(true);
+    turn_off_action:
+      - lambda: id(pico_clock).set_auto_brightness(false);
+
+  - platform: template
+    name: Alarm enabled
+    lambda: return id(pico_clock).alarm_enabled();
+    turn_on_action:
+      - lambda: id(pico_clock).set_alarm_enabled(true);
+    turn_off_action:
+      - lambda: id(pico_clock).set_alarm_enabled(false);
+
+number:
+  - platform: template
+    name: Display brightness
+    min_value: 10
+    max_value: 100
+    step: 1
+    lambda: return id(pico_clock).manual_brightness();
+    set_action:
+      - lambda: id(pico_clock).set_manual_brightness(static_cast<uint8_t>(x));
+    update_interval: 1s
+
+  - platform: template
+    name: Alarm hour
+    min_value: 0
+    max_value: 23
+    step: 1
+    lambda: return id(pico_clock).alarm_hour();
+    set_action:
+      - lambda: id(pico_clock).set_alarm_hour(static_cast<uint8_t>(x));
+    update_interval: 1s
+
+  - platform: template
+    name: Alarm minute
+    min_value: 0
+    max_value: 59
+    step: 1
+    lambda: return id(pico_clock).alarm_minute();
+    set_action:
+      - lambda: id(pico_clock).set_alarm_minute(static_cast<uint8_t>(x));
+    update_interval: 1s
+
+binary_sensor:
+  - platform: template
+    name: Alarm ringing
+    lambda: return id(pico_clock).alarm_ringing();
+
+sensor:
+  - platform: template
+    name: Effective display brightness
+    lambda: return id(pico_clock).effective_brightness();
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 5s
+
+  - platform: homeassistant
+    id: weather_temperature
+    name: Weather temperature
+    entity_id: weather.forecast_home
+    attribute: temperature
+    internal: true
+    on_value:
+      - lambda: id(pico_clock).set_weather_temperature(x);
+
+text_sensor:
+  - platform: homeassistant
+    id: weather_condition
+    name: Weather condition
+    entity_id: weather.forecast_home
+    internal: true
+    on_value:
+      - lambda: id(pico_clock).set_weather_condition(x);
+
+  - platform: homeassistant
+    id: weather_temperature_unit
+    name: Weather temperature unit
+    entity_id: weather.forecast_home
+    attribute: temperature_unit
+    internal: true
+    on_value:
+      - lambda: id(pico_clock).set_weather_temperature_unit(x);
+
+button:
+  - platform: template
+    name: Snooze alarm
+    on_press:
+      - lambda: id(pico_clock).snooze();
+
+  - platform: template
+    name: Message Send
+    on_press:
+      - lambda: id(pico_clock).send_message(id(message_text).state);
