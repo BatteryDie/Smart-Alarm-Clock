@@ -5,6 +5,8 @@ It displays the time and date, uses the onboard DS3231 RTC, and exposes controls
 to Home Assistant. The local ESPHome component drives the LED matrix, buttons,
 buzzer, and ambient-light sensor.
 
+https://github.com/user-attachments/assets/948f8410-aafe-4f7a-8c61-3750c0b3eec1
+
 ## Requirements
 
 - [Waveshare Pico-Clock-Green](https://www.waveshare.com/wiki/Pico-Clock-Green) with [Raspberry Pi Pico W](https://www.waveshare.com/wiki/Raspberry_Pi_Pico_W)
